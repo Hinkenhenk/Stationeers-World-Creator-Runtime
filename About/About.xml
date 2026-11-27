@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetadata>
+  <Name>World Creator Runtime</Name>
+  <ModID>worldcreator.stationeers.runtime</ModID>
+  <Author>MAup</Author>
+  <Version>0.1.0</Version>
+  <Description>Loads custom star visuals for compatible World Creator worlds.</Description>
+</ModMetadata>
