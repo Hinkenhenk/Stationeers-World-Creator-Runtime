@@ -7,13 +7,17 @@ using UnityEngine;
 
 namespace WorldCreator.Runtime;
 
-[BepInPlugin(ModId, "World Creator Runtime", "0.1.0")]
+[BepInPlugin(ModId, "World Creator Runtime Library", "0.1.013")]
 public sealed class StarRuntimePlugin : BaseUnityPlugin
 {
     private const string ModId = "worldcreator.stationeers.runtime";
     private static readonly ConditionalWeakTable<WorldSettingData, string> WorldSources = new();
-    private static StarVisual? _visual;
+    private static IDisposable? _visual;
+    private static CompanionStarVisual? _companion;
+    private static CompanionDaylight? _companionDaylight;
+    private static SkyboxVisual? _skybox;
     private Harmony? _harmony;
+    internal static CompanionSun? ActiveCompanion { get; private set; }
 
     /// <summary>Installs the hooks that connect authored worlds to the stock sun lifecycle.</summary>
     private void Awake()
@@ -32,8 +36,15 @@ public sealed class StarRuntimePlugin : BaseUnityPlugin
     /// <summary>Disposes of the previous visual before a world replacement or unload.</summary>
     private static void StopVisual()
     {
+        ActiveCompanion = null;
+        _companionDaylight?.Dispose();
+        _companionDaylight = null;
         _visual?.Dispose();
         _visual = null;
+        _companion?.Dispose();
+        _companion = null;
+        _skybox?.Dispose();
+        _skybox = null;
     }
 
     [HarmonyPatch(typeof(WorldManager), "SetWorldPresetSettings")]
@@ -62,19 +73,63 @@ public sealed class StarRuntimePlugin : BaseUnityPlugin
         {
             var world = WorldSetting.Current?.Data;
             var nativeSun = __instance.WorldSun;
-            if (Application.isBatchMode || world == null || nativeSun?.TargetLight == null ||
-                !WorldSources.TryGetValue(world, out var source)) return;
+            if (world == null || !WorldSources.TryGetValue(world, out var source)) return;
 
+            try { ActiveCompanion = CompanionSun.Read(source, world); }
+            catch (Exception error)
+            {
+                Debug.LogWarning($"[World Creator Runtime Library] Could not read the companion star in {world.Id}: {error.Message}");
+            }
+            if (Application.isBatchMode) return;
+
+            try { _skybox = SkyboxVisual.Read(source, world.Id); }
+            catch (Exception error)
+            {
+                Debug.LogWarning($"[World Creator Runtime Library] Using the stock skybox in {world.Id}: {error.Message}");
+            }
+            if (ActiveCompanion is { } companion)
+            {
+                try { _companion = CompanionStarVisual.Create(companion); }
+                catch (Exception error)
+                {
+                    Debug.LogWarning($"[World Creator Runtime Library] Could not display the companion star in {world.Id}: {error.Message}");
+                }
+                if (nativeSun?.TargetLight != null && companion.ReferenceIrradiance > 0 && (companion.TerrainLight || companion.LensFlare))
+                {
+                    try { _companionDaylight = CompanionDaylight.Create(companion, nativeSun.TargetLight); }
+                    catch (Exception error)
+                    {
+                        Debug.LogWarning($"[World Creator Runtime Library] Could not start companion lighting in {world.Id}: {error.Message}");
+                    }
+                }
+            }
+            if (nativeSun?.TargetLight == null) return;
             try
             {
                 var primary = world.PrimaryBody?.Id;
                 var settings = StarSettings.Read(source, world.Id, string.IsNullOrWhiteSpace(primary) ? "Sun" : primary);
-                if (settings != null) _visual = StarVisual.Create(world, nativeSun, settings);
+                if (settings?.BlackHoleValues != null) _visual = BlackHoleVisual.Create(settings);
+                else if (settings != null) _visual = StarVisual.Create(world, nativeSun, settings);
             }
             catch (Exception error)
             {
-                Debug.LogWarning($"[World Creator Runtime] Using the stock sun in {world.Id}: {error.Message}");
+                Debug.LogWarning($"[World Creator Runtime Library] Using the stock appearance in {world.Id}: {error.Message}");
             }
+        }
+    }
+
+    [HarmonyPatch(typeof(OrbitalSimulation), "SetSunState")]
+    private static class CompanionDaylightPatch
+    {
+        private static void Postfix() => _companionDaylight?.Update();
+    }
+
+    [HarmonyPatch(typeof(AtmosphericScattering), nameof(AtmosphericScattering.UpdateStaticUniforms))]
+    private static class ScatteringPatch
+    {
+        private static void Postfix(AtmosphericScattering __instance)
+        {
+            if (_visual is StarVisual star) star.TintAtmosphericScattering(__instance);
         }
     }
 
