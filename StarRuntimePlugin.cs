@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using Assets.Scripts;
 using BepInEx;
 using HarmonyLib;
+using TerrainSystem;
+using TerrainSystem.Lods;
 using UnityEngine;
 
 namespace WorldCreator.Runtime;
 
-[BepInPlugin(ModId, "World Creator Runtime Library", "0.1.013")]
+[BepInPlugin(ModId, "World Creator Runtime Library", "0.1.020")]
 public sealed class StarRuntimePlugin : BaseUnityPlugin
 {
     private const string ModId = "worldcreator.stationeers.runtime";
@@ -16,6 +19,7 @@ public sealed class StarRuntimePlugin : BaseUnityPlugin
     private static CompanionStarVisual? _companion;
     private static CompanionDaylight? _companionDaylight;
     private static SkyboxVisual? _skybox;
+    private static PaintedTerrain? _paintedTerrain;
     private Harmony? _harmony;
     internal static CompanionSun? ActiveCompanion { get; private set; }
 
@@ -30,12 +34,71 @@ public sealed class StarRuntimePlugin : BaseUnityPlugin
     private void OnDestroy()
     {
         StopVisual();
+        StopPaintedTerrain();
         _harmony?.UnpatchSelf();
+    }
+
+    private static void StopPaintedTerrain()
+    {
+        _paintedTerrain?.Dispose();
+        _paintedTerrain = null;
+    }
+
+    [HarmonyPatch(typeof(TerrainShaderScript), nameof(TerrainShaderScript.ApplyMaterialSettings))]
+    private static class TerrainMaterialSettingsPatch
+    {
+        private static void Prefix() => StopPaintedTerrain();
+
+        private static void Postfix(Material terrainMaterial, TerrainSettings terrainSettings)
+        {
+            var world = WorldSetting.Current?.Data;
+            if (Application.isBatchMode || world == null || !WorldSources.TryGetValue(world, out var source)) return;
+            try
+            {
+                var paint = TerrainPaintData.Read(source, world.Id);
+                if (paint == null) return;
+                if (paint.Size != terrainSettings.Size)
+                    throw new System.IO.InvalidDataException("Terrain paint grid does not match the loaded terrain.");
+                _paintedTerrain = new PaintedTerrain(paint, terrainMaterial);
+                Debug.Log($"[World Creator Runtime Library] Applied terrain paint to {world.Id}.");
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning($"[World Creator Runtime Library] Using stock terrain materials in {world.Id}. {error.Message}");
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(LodManager), nameof(LodManager.UpdateRenderDistance))]
+    private static class PaintedTerrainDistancePatch
+    {
+        private static void Postfix() => _paintedTerrain?.UpdateDetailFade();
+    }
+
+    [HarmonyPatch(typeof(LodMeshRenderer), nameof(LodMeshRenderer.SetMesh))]
+    private static class PaintedMeshPatch
+    {
+        private static void Prefix(LodMeshRenderer __instance, bool shouldRenderMesh, ref Material sharedMaterial)
+        {
+            if (_paintedTerrain == null || !shouldRenderMesh || __instance is not LodMeshRendererWithCollision) return;
+            sharedMaterial = _paintedTerrain.MaterialAt(__instance.Transform.position) ?? sharedMaterial;
+        }
+    }
+
+    [HarmonyPatch(typeof(TerrainShaderScript), nameof(TerrainShaderScript.SetTerrainDetail))]
+    private static class PaintedTerrainDetailPatch
+    {
+        private static void Postfix()
+        {
+            if (_paintedTerrain != null)
+                _paintedTerrain.SetTessellation(VoxelTerrain.Instance.TerrainMaterial.GetFloat("_TessEdge"));
+        }
     }
 
     /// <summary>Disposes of the previous visual before a world replacement or unload.</summary>
     private static void StopVisual()
     {
+        StormSunlight.Current = null;
         ActiveCompanion = null;
         _companionDaylight?.Dispose();
         _companionDaylight = null;
@@ -75,6 +138,11 @@ public sealed class StarRuntimePlugin : BaseUnityPlugin
             var nativeSun = __instance.WorldSun;
             if (world == null || !WorldSources.TryGetValue(world, out var source)) return;
 
+            try { StormSunlight.Current = StormSunlight.Read(source, world.Id); }
+            catch (Exception error)
+            {
+                Debug.LogWarning($"[World Creator Runtime Library] Using stock storm lighting in {world.Id}. {error.Message}");
+            }
             try { ActiveCompanion = CompanionSun.Read(source, world); }
             catch (Exception error)
             {
@@ -119,9 +187,18 @@ public sealed class StarRuntimePlugin : BaseUnityPlugin
     }
 
     [HarmonyPatch(typeof(OrbitalSimulation), "SetSunState")]
-    private static class CompanionDaylightPatch
+    private static class SunStatePatch
     {
-        private static void Postfix() => _companionDaylight?.Update();
+        private static void Postfix()
+        {
+            StormSunlight.Current?.UpdatePrimaryLight();
+            if (_visual is StarVisual { FlareOpacity: < 1f } star &&
+                CursorManager.DefaultEasyFlareEnabled && OrbitalSimulation.WorldSunFlare)
+            {
+                OrbitalSimulation.WorldSunFlare.Opacity *= star.FlareOpacity;
+            }
+            _companionDaylight?.Update();
+        }
     }
 
     [HarmonyPatch(typeof(AtmosphericScattering), nameof(AtmosphericScattering.UpdateStaticUniforms))]
@@ -137,6 +214,10 @@ public sealed class StarRuntimePlugin : BaseUnityPlugin
     private static class ClearWorldPatch
     {
         /// <summary>Releases Unity objects before the game tears down the world.</summary>
-        private static void Prefix() => StopVisual();
+        private static void Prefix()
+        {
+            StopVisual();
+            StopPaintedTerrain();
+        }
     }
 }

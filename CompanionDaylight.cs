@@ -5,7 +5,6 @@ using ch.sycoforge.Flares;
 using ch.sycoforge.Flares.Persistence;
 using TerrainSystem;
 using UnityEngine;
-using Weather;
 using Object = UnityEngine.Object;
 
 namespace WorldCreator.Runtime;
@@ -85,7 +84,7 @@ internal sealed class CompanionDaylight : IDisposable
 
         var origin = CameraController.EffectiveCameraPosition;
         _source.transform.SetPositionAndRotation(origin + direction * 190, Quaternion.LookRotation(-direction));
-        var weatherRatio = Mathf.Max(0, WeatherManager.GetSolarRatioAt(origin.y));
+        var weatherRatio = Mathf.Max(0, StormSunlight.SolarExposure(origin.y).Ratio);
         var intensity = Mathf.Clamp01(direction.y / .01f) * Mathf.Min(3, irradiance / 1367f) *
             weatherRatio * WorldSetting.Current.MaxSunIntensity;
         if (_light != null)

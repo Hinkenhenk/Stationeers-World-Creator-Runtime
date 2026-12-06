@@ -3,6 +3,6 @@
   <Name>World Creator Runtime Library</Name>
   <ModID>worldcreator.stationeers.runtime</ModID>
   <Author>MAup</Author>
-  <Version>0.1.013</Version>
+  <Version>0.1.020</Version>
   <Description>A runtime loader for custom stars, black holes, and skyboxes exported by World Creator. Enable it alongside a world that lists it as a dependency.</Description>
 </ModMetadata>

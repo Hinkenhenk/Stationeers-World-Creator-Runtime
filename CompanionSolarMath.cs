@@ -12,12 +12,11 @@ internal static class CompanionSolarMath
     }
 
     internal static (float Watts, float Capacity) PanelOutput(float irradiance, float area, float weatherRatio, float efficiency,
-        float ratedPower, bool storm)
+        float ratedPower, float limit)
     {
         var input = irradiance * area * weatherRatio;
         if (!(input > 0) || !(ratedPower > 0)) return (0, 0);
         // Apply the game's existing panel efficiency curve to the companion's incoming light.
-        var limit = storm ? 1.6f : 1.4f;
         var loss = (float)Math.Log(Math.Max(limit, input / ratedPower), limit);
         return (input * efficiency / loss, input / loss);
     }

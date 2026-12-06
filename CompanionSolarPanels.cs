@@ -6,7 +6,6 @@ using HarmonyLib;
 using Objects.Electrical;
 using TerrainSystem;
 using UnityEngine;
-using Weather;
 
 namespace WorldCreator.Runtime;
 
@@ -44,9 +43,9 @@ internal static class CompanionSolarPanels
             var efficiency = 0f;
             foreach (var arm in ____panelArms)
                 efficiency += MeasureArm(arm, direction, __instance.CollisionMask);
-            var height = __instance.Position.y;
-            (exposure.Watts, exposure.Capacity) = CompanionSolarMath.PanelOutput(irradiance, ____panelArea, WeatherManager.GetSolarRatioAt(height),
-                efficiency / ____panelArms.Count, __instance.MaxPowerGenerated, WeatherManager.CurrentEventAffects(height));
+            var weather = StormSunlight.SolarExposure(__instance.Position.y);
+            (exposure.Watts, exposure.Capacity) = CompanionSolarMath.PanelOutput(irradiance, ____panelArea, weather.Ratio,
+                efficiency / ____panelArms.Count, __instance.MaxPowerGenerated, weather.PanelLimit);
         }
     }
 

@@ -31,6 +31,7 @@ internal sealed class StarVisual : IDisposable
     private readonly Color _lightColour;
     private readonly Color _planetarySunColour;
     private readonly Color _sunColour;
+    internal float FlareOpacity { get; }
     private readonly Renderer[] _stockRenderers;
     private Texture2D? _texture;
     private Material? _material;
@@ -41,9 +42,10 @@ internal sealed class StarVisual : IDisposable
     private AtmosphericScattering? _tintedAtmosphere;
     private bool _applied;
 
-    private StarVisual(WorldSettingData world, WorldManager.WorldLight nativeSun)
+    private StarVisual(WorldSettingData world, WorldManager.WorldLight nativeSun, float flareOpacity)
     {
         _world = world;
+        FlareOpacity = flareOpacity;
         _nativeSun = nativeSun;
         _light = nativeSun.TargetLight;
         _skyboxSun = world.SetSunInSkybox;
@@ -61,7 +63,7 @@ internal sealed class StarVisual : IDisposable
     /// <summary>Builds the new visual before suppressing the stock disk so failed loads can fall back cleanly.</summary>
     internal static StarVisual Create(WorldSettingData world, WorldManager.WorldLight nativeSun, StarSettings settings)
     {
-        var visual = new StarVisual(world, nativeSun);
+        var visual = new StarVisual(world, nativeSun, settings.FlareOpacity);
         try
         {
             var replaceSurface = !string.IsNullOrEmpty(settings.TexturePath) || settings.Diameter != 4f || settings.Glow != 1f

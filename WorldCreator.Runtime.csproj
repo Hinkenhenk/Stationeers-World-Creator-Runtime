@@ -4,7 +4,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <AssemblyName>WorldCreator.Runtime</AssemblyName>
-    <Version>0.1.013</Version>
+    <Version>0.1.020</Version>
     <GameDir Condition="'$(GameDir)' == ''">D:\Games\steamapps\common\Stationeers</GameDir>
     <GameManagedDir>$(GameDir)\rocketstation_Data\Managed</GameManagedDir>
     <BepInExCoreDir>$(GameDir)\BepInEx\core</BepInExCoreDir>

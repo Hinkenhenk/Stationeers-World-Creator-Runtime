@@ -16,15 +16,18 @@ internal sealed class StarSettings
     internal string TexturePath { get; }
     internal float Diameter { get; }
     internal float Glow { get; }
+    internal float FlareOpacity { get; }
     internal Color LightColour { get; }
     internal Color? SurfaceColour { get; }
     internal float?[]? BlackHoleValues { get; }
 
-    private StarSettings(string texturePath, float diameter, float glow, Color lightColour, Color? surfaceColour, float?[]? blackHoleValues = null)
+    private StarSettings(string texturePath, float diameter, float glow, Color lightColour, Color? surfaceColour,
+        float?[]? blackHoleValues = null, float flareOpacity = 1f)
     {
         TexturePath = texturePath;
         Diameter = diameter;
         Glow = glow;
+        FlareOpacity = flareOpacity;
         LightColour = lightColour;
         SurfaceColour = surfaceColour;
         BlackHoleValues = blackHoleValues;
@@ -63,7 +66,9 @@ internal sealed class StarSettings
         var surface = ReadColour((string?)root.Attribute("SurfaceRgb") ?? "1,1,1");
         var diameter = ReadNumber((string?)root.Attribute("Diameter"), .1f, 180f);
         var glow = ReadNumber((string?)root.Attribute("Glow"), 0, 8);
-        return new StarSettings((bool?)root.Attribute("HasTexture") == false ? "" : texture, diameter, glow, colour, surface);
+        var flareOpacity = ReadNumber((string?)root.Attribute("FlareOpacity") ?? "1", 0, 1);
+        return new StarSettings((bool?)root.Attribute("HasTexture") == false ? "" : texture, diameter, glow, colour, surface,
+            flareOpacity: flareOpacity);
     }
 
     /// <summary>Parses bounded RGB channels for material emission or world light.</summary>
